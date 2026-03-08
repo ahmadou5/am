@@ -47,14 +47,11 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
 });
 
 // ─── Helper: require a specific role or redirect ───────────────────────────
-
 export async function requireRole(role: Role | Role[]) {
   const session = await auth();
-
   if (!session?.user) redirect("/login");
 
   const roles = Array.isArray(role) ? role : [role];
-
   if (!roles.includes(session.user.role as Role)) {
     redirect("/unauthorized");
   }
