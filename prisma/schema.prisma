@@ -1,0 +1,205 @@
+// prisma/schema.prisma
+
+generator client {
+    provider = "prisma-client-js"
+}
+
+datasource db {
+    provider  = "postgresql"
+    url       = env("DATABASE_URL")
+    directUrl = env("DIRECT_URL")
+}
+
+// ─────────────────────────────────────────────
+// ENUMS
+// ─────────────────────────────────────────────
+
+enum Role {
+    GUEST
+    WHOLESALER
+    ADMIN
+}
+
+enum InquiryStatus {
+    OPEN
+    REPLIED
+    CLOSED
+}
+
+enum OrderStatus {
+    PENDING
+    CONFIRMED
+    SHIPPED
+    DELIVERED
+    CANCELLED
+}
+
+// ─────────────────────────────────────────────
+// USER
+// ─────────────────────────────────────────────
+
+model User {
+    id        String   @id @default(cuid())
+    email     String   @unique
+    password  String? // nullable to support future OAuth providers
+    name      String?
+    role      Role     @default(GUEST)
+    createdAt DateTime @default(now())
+    updatedAt DateTime @updatedAt
+
+    // Relations
+    inquiries Inquiry[] @relation("WholesalerInquiries")
+    messages  Message[] @relation("UserMessages")
+    orders    Order[]   @relation("UserOrders")
+
+    accounts Account[]
+    sessions Session[]
+
+    @@index([createdAt])
+    @@map("users")
+}
+
+// ─────────────────────────────────────────────
+// PRODUCT (Textiles)
+// ─────────────────────────────────────────────
+
+model Product {
+    id          String  @id @default(cuid())
+    name        String
+    description String?
+    imageUrl    String?
+    category    String
+
+    // Prices stored in CENTS/KOBO — never use floats for money
+    retailPricePerYard    Int
+    wholesalePricePerYard Int
+
+    totalYardsInStock Int @default(0)
+
+    createdAt DateTime @default(now())
+    updatedAt DateTime @updatedAt
+
+    // Relations
+    inquiries Inquiry[] @relation("ProductInquiries")
+    orders    Order[]   @relation("ProductOrders")
+
+    @@index([category])
+    @@index([createdAt])
+    @@map("products")
+}
+
+// ─────────────────────────────────────────────
+// INQUIRY (Wholesaler → Admin thread)
+// ─────────────────────────────────────────────
+
+model Inquiry {
+    id        String        @id @default(cuid())
+    subject   String
+    status    InquiryStatus @default(OPEN)
+    createdAt DateTime      @default(now())
+    updatedAt DateTime      @updatedAt
+
+    // Foreign keys
+    wholesalerId String
+    productId    String
+
+    // Relations
+    wholesaler User      @relation("WholesalerInquiries", fields: [wholesalerId], references: [id], onDelete: Cascade)
+    product    Product   @relation("ProductInquiries", fields: [productId], references: [id], onDelete: Cascade)
+    messages   Message[] @relation("InquiryMessages")
+
+    @@index([wholesalerId])
+    @@index([productId])
+    @@index([status])
+    @@index([createdAt])
+    @@map("inquiries")
+}
+
+// ─────────────────────────────────────────────
+// MESSAGE (individual messages within Inquiry)
+// ─────────────────────────────────────────────
+
+model Message {
+    id        String   @id @default(cuid())
+    body      String
+    createdAt DateTime @default(now())
+
+    // Foreign keys
+    inquiryId String
+    senderId  String
+
+    // Relations
+    inquiry Inquiry @relation("InquiryMessages", fields: [inquiryId], references: [id], onDelete: Cascade)
+    sender  User    @relation("UserMessages", fields: [senderId], references: [id], onDelete: Cascade)
+
+    @@index([inquiryId])
+    @@index([createdAt])
+    @@map("messages")
+}
+
+// ─────────────────────────────────────────────
+// ORDER (v1 stub — expandable later)
+// ─────────────────────────────────────────────
+
+model Order {
+    id                 String      @id @default(cuid())
+    yardsOrdered       Int
+    totalAmountInCents Int // total = yardsOrdered × pricePerYard at time of order
+    status             OrderStatus @default(PENDING)
+    createdAt          DateTime    @default(now())
+
+    // Foreign keys
+    userId    String
+    productId String
+
+    // Relations
+    user    User    @relation("UserOrders", fields: [userId], references: [id], onDelete: Cascade)
+    product Product @relation("ProductOrders", fields: [productId], references: [id], onDelete: Cascade)
+
+    @@index([userId])
+    @@index([productId])
+    @@index([status])
+    @@index([createdAt])
+    @@map("orders")
+}
+
+// Add these 4 models to your existing schema.prisma
+
+model Account {
+    id                String  @id @default(cuid())
+    userId            String
+    type              String
+    provider          String
+    providerAccountId String
+    refresh_token     String? @db.Text
+    access_token      String? @db.Text
+    expires_at        Int?
+    token_type        String?
+    scope             String?
+    id_token          String? @db.Text
+    session_state     String?
+
+    user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+    @@unique([provider, providerAccountId])
+    @@map("accounts")
+}
+
+model Session {
+    id           String   @id @default(cuid())
+    sessionToken String   @unique
+    userId       String
+    expires      DateTime
+    user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+    @@map("sessions")
+}
+
+model VerificationToken {
+    identifier String
+    token      String   @unique
+    expires    DateTime
+
+    @@unique([identifier, token])
+    @@map("verification_tokens")
+}
