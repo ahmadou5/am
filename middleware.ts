@@ -1,9 +1,37 @@
-// middleware.ts  (root level, next to package.json)
-import NextAuth from "next-auth";
-import { authConfig } from "@/auth.config";
+// middleware.ts
+import { auth } from "@/lib/auth";
+import { NextResponse } from "next/server";
+import type { NextRequest } from "next/server";
 
-export const { auth: middleware } = NextAuth(authConfig);
+export async function middleware(request: NextRequest) {
+  const session = await auth();
+  const { pathname } = request.nextUrl;
+
+  const isWholesalePath = pathname.startsWith("/wholesale");
+  const isAdminPath = pathname.startsWith("/admin");
+
+  // Not logged in — redirect to login
+  if ((isWholesalePath || isAdminPath) && !session?.user) {
+    return NextResponse.redirect(new URL("/login", request.url));
+  }
+
+  // Logged in but wrong role for admin
+  if (isAdminPath && session?.user?.role !== "ADMIN") {
+    return NextResponse.redirect(new URL("/unauthorized", request.url));
+  }
+
+  // Logged in but wrong role for wholesale
+  if (
+    isWholesalePath &&
+    session?.user?.role !== "WHOLESALER" &&
+    session?.user?.role !== "ADMIN"
+  ) {
+    return NextResponse.redirect(new URL("/unauthorized", request.url));
+  }
+
+  return NextResponse.next();
+}
 
 export const config = {
-  matcher: ["/((?!api|_next/static|_next/image|favicon.ico).*)"],
+  matcher: ["/wholesale/:path*", "/admin/:path*"],
 };

@@ -10,7 +10,7 @@ import type { Role } from "@prisma/client";
 
 export const { handlers, auth, signIn, signOut } = NextAuth({
   ...authConfig,
-  adapter: PrismaAdapter(db),
+  //adapter: PrismaAdapter(db),
   session: { strategy: "jwt" },
   providers: [
     CredentialsProvider({
