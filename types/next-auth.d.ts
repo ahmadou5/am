@@ -11,8 +11,9 @@ declare module "next-auth" {
   }
 
   interface User {
-    role: Role;
-  }
+  id: string;  // override the optional id from DefaultUser
+  role: Role;
+}
 }
 
 declare module "next-auth/jwt" {
